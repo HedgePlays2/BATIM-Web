@@ -19,12 +19,6 @@
       "sizes": "512x512",
       "type": "image/webp",
       "purpose": "any maskable"
-    },
-    {
-      "src": "./icons/batim-512.svg",
-      "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any"
     }
   ]
 }
