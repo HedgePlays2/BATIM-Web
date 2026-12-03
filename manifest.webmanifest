@@ -1,10 +1,10 @@
 {
-  "id": "./",
+  "id": "https://hedgeplays2.github.io/BATIM-Web/",
   "name": "Bendy and the Ink Machine",
   "short_name": "BATIM",
   "description": "Bendy and the Ink Machine Web Port. Not by Hedge; original port by crackers.",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "https://hedgeplays2.github.io/BATIM-Web/",
+  "scope": "https://hedgeplays2.github.io/BATIM-Web/",
   "display": "standalone",
   "orientation": "landscape",
   "background_color": "#080706",
