@@ -1,4 +1,4 @@
-const CACHE = "batim-pwa-v2";
+const CACHE = "batim-pwa-v3";
 const BASE = new URL("./", self.registration.scope);
 const OFFLINE = new URL("offline.html", BASE).toString();
 
