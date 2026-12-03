@@ -152,7 +152,7 @@
   #unity-canvas.unity-mobile { width:100vw!important;height:100dvh!important;object-fit:contain;touch-action:none; }
   #unity-footer { display:none!important; }
   #batim-touch-controls { position:fixed;inset:0;z-index:99999;pointer-events:none;user-select:none;-webkit-user-select:none; }
-  #batim-install { position:absolute;left:14px;top:14px;pointer-events:auto;touch-action:manipulation;background:#171717ef;color:#fff;border:2px solid #d6ad6c;border-radius:8px;padding:10px 12px;font:bold 12px Arial;box-shadow:0 2px 8px #000;display:none; }
+  #batim-install { position:absolute;left:14px;top:14px;pointer-events:auto;touch-action:manipulation;background:#171717ef;color:#fff;border:2px solid #d6ad6c;border-radius:8px;padding:10px 12px;font:bold 12px Arial;box-shadow:0 2px 8px #000;display:block; }
   #batim-toggle { position:absolute;right:14px;top:14px;pointer-events:auto;touch-action:manipulation;background:#171717ef;color:#fff;border:2px solid #ffffffbb;border-radius:8px;padding:10px 12px;font:bold 12px Arial;box-shadow:0 2px 8px #000; }
   #batim-touch-controls.controls-off > :not(#batim-toggle) { display:none!important; }
   #batim-touch-controls.controls-off { pointer-events:none; }
@@ -272,11 +272,13 @@
     installButton.style.display = 'block';
   });
   installButton.addEventListener('click', async () => {
-    if (!installPrompt) return;
+    if (!installPrompt) {
+      alert('If the install prompt is not available, open Chrome’s ⋮ menu and choose Cast, save and share → Install page as app (if shown). On iPhone/iPad, use Share → Add to Home Screen.');
+      return;
+    }
     installPrompt.prompt();
     await installPrompt.userChoice;
     installPrompt = null;
-    installButton.style.display = 'none';
   });
   window.addEventListener('appinstalled', () => {
     installButton.style.display = 'none';
