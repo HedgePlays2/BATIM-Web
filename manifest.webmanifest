@@ -1,0 +1,30 @@
+{
+  "id": "./",
+  "name": "Bendy and the Ink Machine",
+  "short_name": "BATIM",
+  "description": "Bendy and the Ink Machine Web Port. Not by Hedge; original port by crackers.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#080706",
+  "theme_color": "#080706",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
+  "icons": [
+    {
+      "src": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/15/02/fd/1502fd40-ba4a-09f4-593e-21004ec5ded4/AppIcon-1x_U007emarketing-0-7-0-85-220-0.png/0x0ss-85.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/15/02/fd/1502fd40-ba4a-09f4-593e-21004ec5ded4/AppIcon-1x_U007emarketing-0-7-0-85-220-0.png/0x0ss-85.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
