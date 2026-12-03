@@ -15,10 +15,10 @@
   ],
   "icons": [
     {
-      "src": "./icons/batim-192.svg",
-      "sizes": "192x192",
-      "type": "image/svg+xml",
-      "purpose": "any"
+      "src": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/15/02/fd/1502fd40-ba4a-09f4-593e-21004ec5ded4/AppIcon-1x_U007emarketing-0-7-0-85-220-0.png/512x512bb.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any maskable"
     },
     {
       "src": "./icons/batim-512.svg",
