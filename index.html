@@ -203,6 +203,8 @@
     if(!down && !held.has(id)) return;
     if(down) held.add(id); else held.delete(id);
     const keyCode=code==='Shift'?16:code==='Escape'?27:code==='Space'?32:code.toUpperCase().charCodeAt(0);
+    // Unity WebGL receives keyboard input most reliably when its canvas owns focus.
+    if(canvas && document.activeElement!==canvas) canvas.focus({preventScroll:true});
     (canvas||document).dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{
       key:code==='Escape'?'Escape':code==='Shift'?'Shift':code==='Space'?' ':code,
       code:code==='Shift'?'ShiftLeft':code==='Escape'?'Escape':code==='Space'?'Space':'Key'+code.toUpperCase(),
