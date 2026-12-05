@@ -114,8 +114,7 @@
       document.querySelector("#unity-container").className = "unity-mobile";
       canvas.className = "unity-mobile";
 
-      // To lower canvas resolution on mobile devices to gain some
-      // performance, uncomment the following line:
+      // Keep the WebGL render resolution low on mobile to reduce GPU memory use.
       config.devicePixelRatio = 1;
 
 
@@ -130,17 +129,29 @@
     var script = document.createElement("script");
     script.src = loaderUrl;
     script.onload = () => {
+      // Guard against accidental duplicate loader execution (for example,
+      // if the page scripts are evaluated again by an embedded browser).
+      if (window.__batimUnityStarting || window.__batimUnityInstance) return;
+      window.__batimUnityStarting = true;
+
       createUnityInstance(canvas, config, (progress) => {
         document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";
       }).then((unityInstance) => {
+        window.__batimUnityStarting = false;
+        window.__batimUnityInstance = unityInstance;
         document.querySelector("#unity-loading-bar").style.display = "none";
         document.querySelector("#unity-fullscreen-button").onclick = () => {
           unityInstance.SetFullscreen(1);
         };
 
       }).catch((message) => {
-        alert(message);
+        window.__batimUnityStarting = false;
+        unityShowBanner("The game couldn't finish starting. Please reload and try again. " + message, "error");
       });
+    };
+    script.onerror = () => {
+      window.__batimUnityStarting = false;
+      unityShowBanner("The BATIM game loader could not be downloaded. Check your connection and try again.", "error");
     };
 
     document.body.appendChild(script);
