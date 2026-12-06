@@ -22,6 +22,7 @@
 
   const mergeStatus = {};
   const mergeProgress = {};
+  const mergeErrors = {};
 
   let loadingDiv;
   let loadingContent;
@@ -85,6 +86,14 @@
       lines.push(
         `<div style="margin: 8px 0; color: ${color};">${file.name}: ${statusText}</div>`,
       );
+      if (status === "failed" && mergeErrors[file.name]) {
+        const safeError = String(mergeErrors[file.name]).replace(/[&<>"']/g, (ch) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+        })[ch]);
+        lines.push(
+          `<div style="margin: 4px 0 10px; color: #ff9b9b; font-size: 11px; overflow-wrap: anywhere;">${safeError}</div>`,
+        );
+      }
     });
     loadingContent.innerHTML = lines.join("");
 
@@ -175,6 +184,7 @@ for (let i = 1; i <= numParts; i++) {
       log(` ${filePath} done: ${(totalSize / 1024 / 1024).toFixed(2)} MB`);
       return mergedArray.buffer;
     } catch (err) {
+      mergeErrors[fileName] = err && err.message ? err.message : String(err);
       error(`Failed to merge ${filePath}:`, err);
       throw err;
     }
