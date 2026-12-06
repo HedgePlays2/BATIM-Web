@@ -135,79 +135,44 @@
     updateLoadingDisplay();
 
     try {
-      const parts = Array.from({ length: numParts }, (_, i) =>
-        `${filePath}.${String(i + 1).padStart(3, "0")}`
-      );
-      log(`Merging ${filePath} from ${numParts} parts with low-memory mode...`);
+      const parts = [];
+for (let i = 1; i <= numParts; i++) {
+  const ext = String(i).padStart(3, "0");
+  parts.push(`${filePath}.${ext}`);
+}
 
-      // First read only the sizes. This avoids holding all downloaded chunks
-      // in memory while allocating a second full-size merged buffer.
-      const sizes = [];
-      let canUseLowMemoryPath = true;
-      for (const partUrl of parts) {
-        let head;
-        try {
-          head = await window.originalFetch(partUrl, { method: "HEAD", cache: "no-store" });
-        } catch (headError) {
-          log("HEAD request unavailable; using compatibility merge:", headError);
-          canUseLowMemoryPath = false;
-          break;
-        }
-        const size = head && head.ok ? Number(head.headers.get("content-length")) : NaN;
-        if (!Number.isSafeInteger(size) || size <= 0) {
-          log("Chunk size not exposed by server; using compatibility merge for", partUrl);
-          canUseLowMemoryPath = false;
-          break;
-        }
-        sizes.push(size);
-      }
+      log(`Merging ${filePath} from ${numParts} parts...`);
 
-      // Some CDNs reject HEAD or hide Content-Length. Fall back to the
-      // original GET-based merge so those hosts still work.
-      if (!canUseLowMemoryPath) {
-        const buffers = [];
-        let fallbackTotal = 0;
-        for (let i = 0; i < parts.length; i++) {
-          const response = await window.originalFetch(parts[i], { cache: "no-store" });
-          if (!response.ok) throw new Error(`Failed to load part ${parts[i]}: ${response.status}`);
-          const buffer = await response.arrayBuffer();
-          buffers.push(buffer);
-          fallbackTotal += buffer.byteLength;
-          mergeProgress[fileName].current = i + 1;
-          updateLoadingDisplay();
-        }
-        const fallbackMerged = new Uint8Array(fallbackTotal);
-        let fallbackOffset = 0;
-        for (const buffer of buffers) {
-          fallbackMerged.set(new Uint8Array(buffer), fallbackOffset);
-          fallbackOffset += buffer.byteLength;
-        }
-        log(`${filePath} merged using compatibility path: ${(fallbackTotal / 1024 / 1024).toFixed(2)} MB`);
-        return fallbackMerged.buffer;
-      }
-
-      const totalSize = sizes.reduce((sum, size) => sum + size, 0);
-      if (!Number.isSafeInteger(totalSize) || totalSize <= 0) {
-        throw new Error(`Invalid merged size for ${fileName}`);
-      }
-
-      const mergedArray = new Uint8Array(totalSize);
-      let offset = 0;
+      const buffers = [];
       for (let i = 0; i < parts.length; i++) {
-        const response = await window.originalFetch(parts[i], { cache: "no-store" });
-        if (!response.ok) throw new Error(`Failed to load part ${parts[i]}: ${response.status}`);
-        const chunk = await response.arrayBuffer();
-        if (chunk.byteLength !== sizes[i]) {
-          throw new Error(`Part size changed while downloading: ${parts[i]}`);
+        const response = await window.originalFetch(parts[i]);
+
+        if (!response.ok) {
+          if (response.status === 403 || response.status === 404) {
+            throw new Error(`Part missing: ${parts[i]}`);
+          }
+          throw new Error(
+            `failed to load sowwy (make a report in bug-reports in the discord) ${parts[i]}: ${response.status}`,
+          );
         }
-        mergedArray.set(new Uint8Array(chunk), offset);
-        offset += chunk.byteLength;
+
+        const buffer = await response.arrayBuffer();
+        buffers.push(buffer);
+
         mergeProgress[fileName].current = i + 1;
         updateLoadingDisplay();
-        // Let the browser release the temporary chunk before the next request.
       }
 
-      log(`${filePath} merged: ${(totalSize / 1024 / 1024).toFixed(2)} MB`);
+      const totalSize = buffers.reduce((sum, buf) => sum + buf.byteLength, 0);
+      const mergedArray = new Uint8Array(totalSize);
+      let offset = 0;
+
+      for (const buffer of buffers) {
+        mergedArray.set(new Uint8Array(buffer), offset);
+        offset += buffer.byteLength;
+      }
+
+      log(` ${filePath} done: ${(totalSize / 1024 / 1024).toFixed(2)} MB`);
       return mergedArray.buffer;
     } catch (err) {
       error(`Failed to merge ${filePath}:`, err);
