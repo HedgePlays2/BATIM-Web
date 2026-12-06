@@ -143,14 +143,47 @@
       // First read only the sizes. This avoids holding all downloaded chunks
       // in memory while allocating a second full-size merged buffer.
       const sizes = [];
+      let canUseLowMemoryPath = true;
       for (const partUrl of parts) {
-        const head = await window.originalFetch(partUrl, { method: "HEAD", cache: "no-store" });
-        if (!head.ok) throw new Error(`Could not inspect part size: ${partUrl} (${head.status})`);
-        const size = Number(head.headers.get("content-length"));
+        let head;
+        try {
+          head = await window.originalFetch(partUrl, { method: "HEAD", cache: "no-store" });
+        } catch (headError) {
+          log("HEAD request unavailable; using compatibility merge:", headError);
+          canUseLowMemoryPath = false;
+          break;
+        }
+        const size = head && head.ok ? Number(head.headers.get("content-length")) : NaN;
         if (!Number.isSafeInteger(size) || size <= 0) {
-          throw new Error(`Missing valid Content-Length for ${partUrl}; cannot safely merge on mobile.`);
+          log("Chunk size not exposed by server; using compatibility merge for", partUrl);
+          canUseLowMemoryPath = false;
+          break;
         }
         sizes.push(size);
+      }
+
+      // Some CDNs reject HEAD or hide Content-Length. Fall back to the
+      // original GET-based merge so those hosts still work.
+      if (!canUseLowMemoryPath) {
+        const buffers = [];
+        let fallbackTotal = 0;
+        for (let i = 0; i < parts.length; i++) {
+          const response = await window.originalFetch(parts[i], { cache: "no-store" });
+          if (!response.ok) throw new Error(`Failed to load part ${parts[i]}: ${response.status}`);
+          const buffer = await response.arrayBuffer();
+          buffers.push(buffer);
+          fallbackTotal += buffer.byteLength;
+          mergeProgress[fileName].current = i + 1;
+          updateLoadingDisplay();
+        }
+        const fallbackMerged = new Uint8Array(fallbackTotal);
+        let fallbackOffset = 0;
+        for (const buffer of buffers) {
+          fallbackMerged.set(new Uint8Array(buffer), fallbackOffset);
+          fallbackOffset += buffer.byteLength;
+        }
+        log(`${filePath} merged using compatibility path: ${(fallbackTotal / 1024 / 1024).toFixed(2)} MB`);
+        return fallbackMerged.buffer;
       }
 
       const totalSize = sizes.reduce((sum, size) => sum + size, 0);
