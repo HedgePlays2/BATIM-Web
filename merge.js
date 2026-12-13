@@ -152,31 +152,7 @@ for (let i = 1; i <= numParts; i++) {
 
       log(`Merging ${filePath} from ${numParts} parts...`);
 
-      // Check chunk sizes first so we can allocate the final file exactly once.
-      // This avoids retaining every chunk buffer and then duplicating the whole game data.
-      const sizes = [];
-      for (let i = 0; i < parts.length; i++) {
-        const response = await window.originalFetch(parts[i], { method: "HEAD" });
-        if (!response.ok) {
-          throw new Error(`Could not check chunk size: ${parts[i]} (${response.status})`);
-        }
-        const size = Number(response.headers.get("content-length"));
-        if (!Number.isSafeInteger(size) || size < 0) {
-          throw new Error(`Chunk size unavailable from server: ${parts[i]}`);
-        }
-        sizes.push(size);
-      }
-
-      const totalSize = sizes.reduce((sum, size) => sum + size, 0);
-      if (!Number.isSafeInteger(totalSize) || totalSize <= 0) {
-        throw new Error(`Invalid merged file size for ${filePath}`);
-      }
-
-      const mergedArray = new Uint8Array(totalSize);
-      let offset = 0;
-
-      // Download and copy one chunk at a time, allowing each temporary buffer
-      // to be released before the next chunk is downloaded.
+      const buffers = [];
       for (let i = 0; i < parts.length; i++) {
         const response = await window.originalFetch(parts[i]);
 
@@ -190,14 +166,19 @@ for (let i = 1; i <= numParts; i++) {
         }
 
         const buffer = await response.arrayBuffer();
-        if (buffer.byteLength !== sizes[i]) {
-          throw new Error(`Chunk size changed while downloading: ${parts[i]}`);
-        }
-        mergedArray.set(new Uint8Array(buffer), offset);
-        offset += buffer.byteLength;
+        buffers.push(buffer);
 
         mergeProgress[fileName].current = i + 1;
         updateLoadingDisplay();
+      }
+
+      const totalSize = buffers.reduce((sum, buf) => sum + buf.byteLength, 0);
+      const mergedArray = new Uint8Array(totalSize);
+      let offset = 0;
+
+      for (const buffer of buffers) {
+        mergedArray.set(new Uint8Array(buffer), offset);
+        offset += buffer.byteLength;
       }
 
       log(` ${filePath} done: ${(totalSize / 1024 / 1024).toFixed(2)} MB`);
@@ -345,8 +326,7 @@ for (let i = 1; i <= numParts; i++) {
     updateLoadingDisplay();
 
     try {
-      // Merge large files one after another to avoid overlapping peak memory use.
-      for (const file of config.files) {
+      const promises = config.files.map((file) => {
         const fullPath = config.basePath
           ? `${config.basePath}${file.name}`
           : file.name;
@@ -354,17 +334,21 @@ for (let i = 1; i <= numParts; i++) {
         mergeStatus[file.name] = "merging";
         updateLoadingDisplay();
 
-        try {
-          const buffer = await mergeSplitFiles(fullPath, file.parts);
-          window.mergedFiles[file.name] = buffer;
-          window.mergedFiles[fullPath] = buffer;
-          mergeStatus[file.name] = "ready";
-        } catch (err) {
-          mergeStatus[file.name] = "failed";
-          error(err);
-        }
-        updateLoadingDisplay();
-      }
+        return mergeSplitFiles(fullPath, file.parts)
+          .then((buffer) => {
+            window.mergedFiles[file.name] = buffer;
+            window.mergedFiles[fullPath] = buffer;
+            mergeStatus[file.name] = "ready";
+            updateLoadingDisplay();
+          })
+          .catch((err) => {
+            mergeStatus[file.name] = "failed";
+            updateLoadingDisplay();
+            error(err);
+          });
+      });
+
+      await Promise.all(promises);
     } catch (e) {
       error(e);
     }
