@@ -148,48 +148,53 @@
         filePath + "." + String(i + 1).padStart(3, "0")
       );
 
-      // First inspect chunk sizes without downloading their bodies.
-      // This lets us allocate the final buffer once instead of retaining
-      // every chunk and then allocating a second full-size copy.
-      const sizes = [];
+      // HEAD Content-Length can differ from the bytes returned by GET
+      // (for example when a CDN applies content encoding or serves a stale
+      // cached header). Treat it only as an estimate, never as an exact check.
+      let estimatedSize = 0;
       for (let i = 0; i < urls.length; i++) {
-        const head = await window.originalFetch(urls[i], {
-          method: "HEAD",
-          cache: "force-cache"
-        });
-        if (!head.ok) throw new Error("Could not inspect part " + (i + 1) + ": HTTP " + head.status);
-        const size = Number(head.headers.get("content-length"));
-        if (!Number.isSafeInteger(size) || size <= 0) {
-          throw new Error("Part " + (i + 1) + " has no usable Content-Length header.");
+        try {
+          const head = await window.originalFetch(urls[i], {
+            method: "HEAD",
+            cache: "no-store"
+          });
+          const size = Number(head.headers.get("content-length"));
+          if (head.ok && Number.isSafeInteger(size) && size > 0) {
+            estimatedSize += size;
+          }
+        } catch (e) {
+          log("HEAD size estimate unavailable for part " + (i + 1), e);
         }
-        sizes.push(size);
       }
 
-      const totalSize = sizes.reduce((sum, size) => sum + size, 0);
-      if (!Number.isSafeInteger(totalSize) || totalSize <= 0) {
-        throw new Error("Invalid combined file size.");
-      }
-
-      // Only the final file plus one temporary part need to be in memory.
-      const merged = new Uint8Array(totalSize);
+      // Keep one combined buffer. Grow it only if the actual downloaded bytes
+      // exceed the estimate; trim it if the estimate was too large.
+      let capacity = Math.max(estimatedSize, 1024 * 1024);
+      let merged = new Uint8Array(capacity);
       let offset = 0;
 
       for (let i = 0; i < urls.length; i++) {
-        const response = await window.originalFetch(urls[i], { cache: "force-cache" });
+        const response = await window.originalFetch(urls[i], { cache: "no-store" });
         if (!response.ok) throw new Error("Could not download part " + (i + 1) + ": HTTP " + response.status);
 
-        const chunk = await response.arrayBuffer();
-        if (chunk.byteLength !== sizes[i]) {
-          throw new Error("Part " + (i + 1) + " changed size during download.");
+        const chunk = new Uint8Array(await response.arrayBuffer());
+        const required = offset + chunk.byteLength;
+        if (required > capacity) {
+          let nextCapacity = capacity;
+          while (nextCapacity < required) nextCapacity = Math.max(nextCapacity * 2, required);
+          const expanded = new Uint8Array(nextCapacity);
+          expanded.set(merged.subarray(0, offset));
+          merged = expanded;
+          capacity = nextCapacity;
         }
-        merged.set(new Uint8Array(chunk), offset);
-        offset += chunk.byteLength;
+        merged.set(chunk, offset);
+        offset = required;
         mergeProgress[fileName].current = i + 1;
         updateLoadingDisplay();
       }
 
-      log(filePath + " merged: " + (totalSize / 1024 / 1024).toFixed(2) + " MB");
-      return merged.buffer;
+      log(filePath + " merged: " + (offset / 1024 / 1024).toFixed(2) + " MB");
+      return merged.slice(0, offset).buffer;
     } catch (err) {
       mergeErrors[fileName] = err && err.message ? err.message : String(err);
       error("Failed to merge " + filePath + ":", err);
