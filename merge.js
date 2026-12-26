@@ -144,48 +144,55 @@
     updateLoadingDisplay();
 
     try {
-      const parts = [];
-for (let i = 1; i <= numParts; i++) {
-  const ext = String(i).padStart(3, "0");
-  parts.push(`${filePath}.${ext}`);
-}
+      const urls = Array.from({ length: numParts }, (_, i) =>
+        filePath + "." + String(i + 1).padStart(3, "0")
+      );
 
-      log(`Merging ${filePath} from ${numParts} parts...`);
-
-      const buffers = [];
-      for (let i = 0; i < parts.length; i++) {
-        const response = await window.originalFetch(parts[i]);
-
-        if (!response.ok) {
-          if (response.status === 403 || response.status === 404) {
-            throw new Error(`Part missing: ${parts[i]}`);
-          }
-          throw new Error(
-            `failed to load sowwy (make a report in bug-reports in the discord) ${parts[i]}: ${response.status}`,
-          );
+      // First inspect chunk sizes without downloading their bodies.
+      // This lets us allocate the final buffer once instead of retaining
+      // every chunk and then allocating a second full-size copy.
+      const sizes = [];
+      for (let i = 0; i < urls.length; i++) {
+        const head = await window.originalFetch(urls[i], {
+          method: "HEAD",
+          cache: "force-cache"
+        });
+        if (!head.ok) throw new Error("Could not inspect part " + (i + 1) + ": HTTP " + head.status);
+        const size = Number(head.headers.get("content-length"));
+        if (!Number.isSafeInteger(size) || size <= 0) {
+          throw new Error("Part " + (i + 1) + " has no usable Content-Length header.");
         }
+        sizes.push(size);
+      }
 
-        const buffer = await response.arrayBuffer();
-        buffers.push(buffer);
+      const totalSize = sizes.reduce((sum, size) => sum + size, 0);
+      if (!Number.isSafeInteger(totalSize) || totalSize <= 0) {
+        throw new Error("Invalid combined file size.");
+      }
 
+      // Only the final file plus one temporary part need to be in memory.
+      const merged = new Uint8Array(totalSize);
+      let offset = 0;
+
+      for (let i = 0; i < urls.length; i++) {
+        const response = await window.originalFetch(urls[i], { cache: "force-cache" });
+        if (!response.ok) throw new Error("Could not download part " + (i + 1) + ": HTTP " + response.status);
+
+        const chunk = await response.arrayBuffer();
+        if (chunk.byteLength !== sizes[i]) {
+          throw new Error("Part " + (i + 1) + " changed size during download.");
+        }
+        merged.set(new Uint8Array(chunk), offset);
+        offset += chunk.byteLength;
         mergeProgress[fileName].current = i + 1;
         updateLoadingDisplay();
       }
 
-      const totalSize = buffers.reduce((sum, buf) => sum + buf.byteLength, 0);
-      const mergedArray = new Uint8Array(totalSize);
-      let offset = 0;
-
-      for (const buffer of buffers) {
-        mergedArray.set(new Uint8Array(buffer), offset);
-        offset += buffer.byteLength;
-      }
-
-      log(` ${filePath} done: ${(totalSize / 1024 / 1024).toFixed(2)} MB`);
-      return mergedArray.buffer;
+      log(filePath + " merged: " + (totalSize / 1024 / 1024).toFixed(2) + " MB");
+      return merged.buffer;
     } catch (err) {
       mergeErrors[fileName] = err && err.message ? err.message : String(err);
-      error(`Failed to merge ${filePath}:`, err);
+      error("Failed to merge " + filePath + ":", err);
       throw err;
     }
   }
@@ -322,35 +329,25 @@ for (let i = 1; i <= numParts; i++) {
 
   async function autoMergeFiles() {
     if (!config.files.length) return;
-
     updateLoadingDisplay();
 
-    try {
-      const promises = config.files.map((file) => {
-        const fullPath = config.basePath
-          ? `${config.basePath}${file.name}`
-          : file.name;
+    // Do not merge the large data and WASM files concurrently on mobile.
+    for (const file of config.files) {
+      const fullPath = config.basePath ? config.basePath + file.name : file.name;
+      mergeStatus[file.name] = "merging";
+      updateLoadingDisplay();
 
-        mergeStatus[file.name] = "merging";
+      try {
+        const buffer = await mergeSplitFiles(fullPath, file.parts);
+        window.mergedFiles[file.name] = buffer;
+        window.mergedFiles[fullPath] = buffer;
+        mergeStatus[file.name] = "ready";
+      } catch (err) {
+        mergeStatus[file.name] = "failed";
         updateLoadingDisplay();
-
-        return mergeSplitFiles(fullPath, file.parts)
-          .then((buffer) => {
-            window.mergedFiles[file.name] = buffer;
-            window.mergedFiles[fullPath] = buffer;
-            mergeStatus[file.name] = "ready";
-            updateLoadingDisplay();
-          })
-          .catch((err) => {
-            mergeStatus[file.name] = "failed";
-            updateLoadingDisplay();
-            error(err);
-          });
-      });
-
-      await Promise.all(promises);
-    } catch (e) {
-      error(e);
+        error(err);
+      }
+      updateLoadingDisplay();
     }
   }
   function init() {
